@@ -1,6 +1,7 @@
 # Local deployments, including private CUPS endpoints
 /config.ini
 /config.local.ini
+.config-*
 .env
 .env.*
 !.env.example

@@ -4,7 +4,11 @@ A lightweight, read-only printer status dashboard for Raspberry Pi and the
 **Waveshare 2.13-inch Touch e-Paper HAT V4**. Monitor a local or remote CUPS
 server from a compact, touch-enabled monochrome screen.
 
-**Version 0.2.0** · Python 3 · MIT
+**Version 0.3.0-dev** · Python 3 · MIT
+
+> **Development preview:** v0.3.0 is not a stable release yet. The new touchscreen
+> settings, local socket mode and maintenance functions need validation on the
+> actual Raspberry Pi and V4 HAT. The original v0.2.0 remains available.
 
 [![ChatGPT-Assisted Development](https://img.shields.io/badge/Development-ChatGPT%20Assisted-10A37F)](https://chatgpt.com/)
 
@@ -12,15 +16,20 @@ server from a compact, touch-enabled monochrome screen.
 
 ## Features
 
-- Automatically discover printers and monitor CUPS/IPP status over TLS.
+- Automatically discover printers and monitor CUPS/IPP over encrypted TCP or the local CUPS Unix socket.
 - Show the number of visible jobs, printing status, printer state reasons,
   queue pagination and printer selection.
 - Navigate five touch pages: **Home**, **Queue**, **Printer**, **System**
   and **Setup**.
 - Poll CUPS independently of the display, with a hard timeout and reconnection.
 - Refresh the e-paper display **only when its visible pixels change**. No
-  clock-driven refreshes, scheduled daily clears or forced identical frames.
+  clock-driven refreshes or scheduled daily clears. A manual Force Full Refresh
+  action is available for ghosting, and saving a new orientation redraws the panel.
 - Sleep the panel after inactivity while keeping touch detection available.
+- Edit CUPS and display preferences from the touchscreen, with Save/Back and
+  discard confirmation.
+- Run on-demand connection checks, local diagnostics, touch tests, monitor
+  restart and preference reset; no printer or CUPS administrative changes.
 - Support optional automatic startup via systemd.
 - Run offline previews and automated tests without a Pi, GPIO, or CUPS server.
 
@@ -42,7 +51,7 @@ synthetic data, then enlarged in the overview for legibility.*
 | CUPS | CUPS 2.3, PyCUPS 2.0.1 |
 
 The v0.2 dashboard, touch navigation and systemd startup were verified on
-this original Pi Zero W hardware. Other Raspberry Pi models and operating
+this original Pi Zero W hardware. The v0.3.0 additions have been tested offline only. Other Raspberry Pi models and operating
 systems have not been physically validated. The monitor is printer-agnostic:
 it uses CUPS queues, not model-specific USB drivers. End-to-end monitoring
 depends on the status and job information returned by the CUPS backend.
@@ -163,6 +172,7 @@ and vendor driver stay installed.
 |---|---|---|
 | `[cups] host` | `127.0.0.1` | CUPS host or IP |
 | `port` | `631` | IPP/TLS port |
+| `connection` | `tls` | TLS TCP or `local` Unix socket |
 | `poll_seconds` | `5` | CUPS polling interval |
 | `timeout_seconds` | `12` | Hard deadline per query |
 | `printer` | blank | Discover all queues; or exact queue name |
@@ -173,6 +183,8 @@ and vendor driver stay installed.
 | `min_auto_refresh_seconds` | `0` | Optional rate limit for **changed** frames |
 | `full_after_partials` | `20` | Full redraw on next changed frame after N partials |
 | `sleep_after_seconds` | `30` | Sleep panel after inactivity |
+| `invert` | `no` | Invert all UI pixels |
+| `default_screen` | `HOME` | Initial tab (HOME, QUEUE, PRINTER, SYSTEM, SETUP) |
 
 The public configuration hides job titles and usernames by default. Set
 `show_job_details=yes` to display them when CUPS permits access.
@@ -188,8 +200,10 @@ The app compares the candidate monochrome bitmap with the last transmitted
 bitmap. CUPS polls, expired timers, and repeated actions with identical pixels
 do not cause a hardware refresh. The system information page captures a
 snapshot when opened or re-tapped and on CUPS connection transitions; uptime
-and successful-poll timestamps are not continuously redrawn. Setup's
-**CHECK CUPS NOW** button requests a poll without forcing a display redraw.
+and successful-poll timestamps are not continuously redrawn. Setup → Maintenance →
+**CHECK CUPS NOW** requests a poll and displays the result only when the
+visible feedback changes. Explicit **FORCE FULL REFRESH** is the only
+manual override of identical-frame comparison, apart from an orientation change.
 
 Startup, wake on a new frame, and the next changed frame after the configured
 partial-refresh count use a full update. The panel retains its image when
@@ -201,6 +215,45 @@ daily updates; rapid job activity or navigation can still cause frequent
 refreshes. To protect the panel in a busy installation, set
 `min_auto_refresh_seconds=180` to rate-limit changed automatic frames, while
 retaining change-only behavior. See the [vendor manual](https://www.waveshare.com/wiki/2.13inch_Touch_e-Paper_HAT_Manual).
+
+## Touchscreen setup (v0.3.0 development preview)
+
+![Setup menu](previews/setup.png)
+
+Tap **SETUP** on the bottom navigation bar, then choose:
+
+| Menu | Controls |
+|---|---|
+| **CUPS** | TLS TCP/local socket, editable host and port, polling interval, timeout, discovered printer filter, show/hide job names and owners |
+| **Display** | Refresh rate limit, full refresh threshold, idle sleep, rotation, invert, default screen, touch polling |
+| **Maintenance** | Check CUPS now, force full refresh, diagnostics, touch test, restart app, reset preferences |
+| **About** | Version, target hardware, project, license, AI development credits |
+
+The small display uses **< / >** to move between settings and **− / +** to cycle
+through safe presets. Host and port use a compact character keyboard: tap
+**EDIT**, use **NEXT KEYS**, **DEL** or **CLEAR**, then **OK**. The host editor
+supports DNS names, IPv4 and IPv6 literals, not URL prefixes or credentials.
+**SAVE** validates all edits and writes the local INI atomically; **BACK** or
+another tab prompts before discarding unsaved changes. A save may rewrite INI
+comments, but preserves recognized and unrecognized options. Concurrent external
+edits are not overwritten; restart the monitor to read the edited file.
+
+Existing v0.2 config files remain compatible. TLS remains the default for
+TCP; local mode explicitly uses `/run/cups/cups.sock` and does not send TCP
+requests. Only select local mode when CUPS runs on the same Pi and the user
+has access to that socket. The TCP host and port are retained when local
+mode is selected, so you can switch back. These options never modify CUPS
+configuration, enable services, or submit jobs. The vendor driver path is
+still an installation-time setting edited in the INI.
+
+Display changes apply immediately after saving. CUPS changes invalidate old
+results and trigger a new read-only poll. Startup screen applies on restart.
+The maintenance diagnostics are sampled on demand, with local CUPS/systemd
+service status, latest monitor error, CPU/RAM use, disk space and Wi-Fi/IP.
+No log lines are exported or sent anywhere. Monitor restart re-executes the
+Python program after hardware cleanup; an already-running bounded CUPS query
+may delay restart. Reset preferences keeps the endpoint, printer filter and
+vendor driver path, but resets display/polling/privacy preferences.
 
 ## Offline development and previews
 
@@ -221,10 +274,31 @@ exists, so captured previews do not reveal your private endpoint. Pass
 `--config` explicitly only if you deliberately want a different preview config.
 The regression suite checks 48 hours of simulated inactivity with no
 additional redraws, visible state changes, CUPS timeout handling, touch
-coordinate transforms, page navigation and mocked panel refresh/sleep.
+coordinate transforms, page navigation, atomic settings persistence, stale-poll
+rejection, manual full refresh, and mocked panel refresh/sleep.
 
 See [architecture](docs/architecture.md), [contributing](CONTRIBUTING.md) and
 the [changelog](CHANGELOG.md).
+
+## Test v0.3.0 beside a working v0.2 installation
+
+Do not enable the development build as a startup service until hardware
+testing is complete. Stop the installed service first:
+
+```bash
+sudo systemctl stop cups-monitor.service
+cd ~/cups-monitor-v0.3.0-dev
+# Copy your actual working v0.2 config (adjust path if needed).
+cp ~/cups-monitor-v0.2/config.ini config.ini
+chmod 600 config.ini
+./install.sh
+python3 main.py --check
+python3 main.py
+```
+
+Exit with Ctrl+C and restore your working monitor with
+`sudo systemctl start cups-monitor.service`. The test build does not replace
+the existing service or modify the original config.
 
 ## Upgrade from the standalone v0.2 ZIP
 

@@ -21,7 +21,7 @@ fi
 sudo apt-get install -y python3-cups python3-pil python3-spidev python3-smbus \
   python3-gpiozero python3-rpi.gpio fonts-dejavu-core
 
-/usr/bin/python3 -c 'import cups, PIL, spidev, smbus, gpiozero, RPi.GPIO; assert hasattr(cups,"HTTP_ENCRYPT_ALWAYS")'
+/usr/bin/python3 -c 'import cups, PIL, spidev, smbus, gpiozero, RPi.GPIO; assert hasattr(cups,"HTTP_ENCRYPT_ALWAYS") and hasattr(cups,"HTTP_ENCRYPT_NEVER")'
 /usr/bin/python3 - <<'PY'
 from settings import ROOT, load_config
 from pathlib import Path

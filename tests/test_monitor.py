@@ -82,7 +82,8 @@ class Tests(unittest.TestCase):
         v.render(sample(), SYSTEM, self.cfg)
         self.assertEqual(v.queue_page, 0)
         v.tap(225, 110, s)
-        self.assertEqual(v.tap(125, 82, s), "refresh")
+        self.assertEqual(v.tap(60, 82, s, self.cfg), "navigate") # Maintenance
+        self.assertEqual(v.tap(125, 55, s, self.cfg), "refresh")
 
     def test_printer_selection(self):
         s = sample()
