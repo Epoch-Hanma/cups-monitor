@@ -1,0 +1,16 @@
+name: Feature request
+description: Suggest an improvement to CUPS Monitor
+title: "[Feature]: "
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: State the problem or use case
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: Proposed behavior
+    validations:
+      required: true

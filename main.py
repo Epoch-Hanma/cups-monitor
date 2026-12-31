@@ -249,7 +249,7 @@ def main():
     parser.add_argument("--version", action="version",
                         version="CUPS Monitor " + (ROOT/"VERSION").read_text().strip())
     parser.add_argument("--config", type=Path, default=None,
-                        help="Config file (default: config.ini; previews can use the example)")
+                        help="Config file (default: config.ini; previews use config.example.ini)")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--check", action="store_true", help="Query CUPS and print JSON; no GPIO")
     group.add_argument("--once", action="store_true", help="Show one live frame, then exit")
@@ -259,7 +259,7 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     try:
         config = args.config if args.config is not None else ROOT/"config.ini"
-        if args.preview and args.config is None and not config.is_file():
+        if args.preview and args.config is None:
             config = ROOT/"config.example.ini"
         if not config.is_file():
             raise ValueError("Missing config. Copy config.example.ini to config.ini and edit it.")

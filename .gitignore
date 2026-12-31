@@ -33,3 +33,9 @@ dist/
 .DS_Store
 *~
 *.swp
+
+# Local certificate or key material
+*.key
+*.pem
+*.pfx
+*.p12

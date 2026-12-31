@@ -1,0 +1,30 @@
+name: Bug report
+description: Report a reproducible CUPS Monitor problem
+title: "[Bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: "Remove private IP addresses, printer serials, usernames, document names, credentials and certificates from logs or screenshots."
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Pi model/revision, OS, Python, CUPS, Waveshare HAT version, driver and monitor version.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and observed behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Redacted diagnostic output
