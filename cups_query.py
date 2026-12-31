@@ -22,16 +22,25 @@ def reasons(value):
     return [str(v) for v in (value or []) if v and v != "none"]
 
 
-def read_snapshot(cups, host, port, selected="", show_details=True):
-    cups.setServer(host)
-    cups.setPort(port)
-    cups.setEncryption(cups.HTTP_ENCRYPT_ALWAYS)
+def read_snapshot(cups, host, port, selected="", show_details=True, connection="tls"):
+    if connection == "local":
+        # A filesystem Unix socket cannot be redirected to a remote TCP host.
+        from settings import SOCKET
+        cups.setServer(SOCKET)
+        cups.setEncryption(cups.HTTP_ENCRYPT_NEVER)
+    elif connection == "tls":
+        cups.setServer(host)
+        cups.setPort(port)
+        cups.setEncryption(cups.HTTP_ENCRYPT_ALWAYS)
+    else:
+        raise ValueError("Invalid CUPS connection mode")
     # Do not block waiting for interactive authentication.
     if hasattr(cups, "setPasswordCB"):
         cups.setPasswordCB(lambda prompt: None)
     conn = cups.Connection()
     printers = []
-    for name, basic in sorted(conn.getPrinters().items()):
+    discovered = conn.getPrinters()
+    for name, basic in sorted(discovered.items()):
         if selected and name != selected:
             continue
         info = dict(basic)
@@ -73,15 +82,16 @@ def read_snapshot(cups, host, port, selected="", show_details=True):
     except Exception as exc:
         jobs = []
         queue_error = str(exc)[:180] or type(exc).__name__
-    return {"connected": True, "printers": printers, "jobs": jobs,
+    return {"connected": True, "printers": printers, "available_printers": sorted(discovered), "jobs": jobs,
             "queue_error": queue_error, "error": None, "timestamp": time.time()}
 
 
 def main():
     try:
         import cups
-        host, port, printer, show_details = sys.argv[1:]
-        data = read_snapshot(cups, host, int(port), printer, show_details == "1")
+        host, port, printer, show_details = sys.argv[1:5]
+        connection = sys.argv[5] if len(sys.argv) > 5 else "tls"
+        data = read_snapshot(cups, host, int(port), printer, show_details == "1", connection)
     except Exception as exc:
         data = {"connected": False, "printers": [], "jobs": [],
                 "queue_error": None, "error": str(exc)[:180] or type(exc).__name__,

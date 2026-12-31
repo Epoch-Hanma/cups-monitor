@@ -1,7 +1,8 @@
 """250 x 122 monochrome UI. No hardware or CUPS imports."""
 from datetime import datetime
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
+from setup_ui import Setup
 
 WIDTH, HEIGHT = 250, 122
 TABS = ("HOME", "QUEUE", "PRINTER", "SYSTEM", "SETUP")
@@ -92,6 +93,8 @@ class View:
         self.tab = 0
         self.printer_name = None
         self.queue_page = 0
+        self.setup = Setup()
+        self.diagnostics = {}
 
     def select(self, s):
         ps = s["printers"]
@@ -103,9 +106,16 @@ class View:
         self.printer_name = ps[0]["name"]
         return ps[0], 0
 
-    def tap(self, x, y, s):
+    def tap(self, x, y, s, cfg=None):
         if y >= 99:
-            self.tab = min(4, x // 50)
+            target = min(4, x // 50)
+            if self.tab == 4 and target != 4:
+                if self.setup.confirm:
+                    return None
+                action = self.setup.leave(target)
+                if not isinstance(action, tuple):
+                    return action
+            self.tab = target
             return "navigate"
         if self.tab == 1 and y >= 77:
             last = max(0, (len(s["jobs"])-1) // 2)
@@ -122,8 +132,12 @@ class View:
                 i = (i+1) % len(s["printers"])
             self.printer_name = s["printers"][i]["name"]
             return "navigate"
-        if self.tab == 4 and 72 <= y < 98:
-            return "refresh"
+        if self.tab == 4 and cfg is not None:
+            action = self.setup.tap(x, y, s, cfg)
+            if isinstance(action, tuple) and action[0] == "tab":
+                self.tab = action[1]
+                return "navigate"
+            return action
         return None
 
     def render(self, s, sysinfo, cfg):
@@ -131,7 +145,12 @@ class View:
         d = ImageDraw.Draw(image)
         d.rectangle((0, 0, 249, 17), fill=0)
         titles = ("CUPS MONITOR", "PRINT QUEUE", "PRINTER DETAILS", "SYSTEM INFO", "SETUP")
-        label(d, 5, 4, titles[self.tab], 11, True, 158, fill=255)
+        title = titles[self.tab]
+        if self.tab == 4 and self.setup.page != "menu":
+            title = {"cups":"CUPS SETTINGS", "display":"DISPLAY SETTINGS",
+                     "maintenance":"MAINTENANCE", "about":"ABOUT", "keyboard":"EDIT "+self.setup.edit_key.upper(),
+                     "touch":"TOUCH TEST", "diagnostics":"DIAGNOSTICS"}[self.setup.page]
+        label(d, 5, 4, title, 11, True, 158, fill=255)
         state = "CUPS OK" if s["connected"] else ("CONNECTING" if s["error"] is None else "CUPS LOST")
         label(d, 160, 4, state, 10, True, 85, "right", 255)
         p, pi = self.select(s)
@@ -209,19 +228,14 @@ class View:
             pair(23, "Host / IP", sysinfo.get("host", "?") + " / " + sysinfo.get("ip", "?"))
             pair(38, "CPU / RAM", sysinfo.get("temp", "?") + " / " + sysinfo.get("ram", "?"))
             pair(53, "Uptime", sysinfo.get("uptime", "?"))
-            pair(68, "CUPS server", cfg["host"] + ":" + str(cfg["port"]))
+            pair(68, "CUPS server", "Local socket" if cfg.get("connection") == "local" else cfg["host"] + ":" + str(cfg["port"]))
             last = sysinfo.get("last_ok", s.get("last_good") or s.get("timestamp"))
             pair(83, "Last OK", datetime.fromtimestamp(last).strftime("%H:%M") if last else "Never")
         else:
-            label(d, 5, 23, "CUPS poll: " + format(cfg["poll"], "g") + "s", 11, True, 240)
-            label(d, 5, 39, "Refresh: on change" if cfg["min_auto"] == 0 else
-                  "Changed frames: >= " + format(cfg["min_auto"], "g") + "s", 11, False, 240)
-            label(d, 5, 54, "Read-only  |  TLS required  |  " + str(cfg["rotation"]) + " deg", 10,
-                  False, 240)
-            button(d, 4, 72, 242, 25, "CHECK CUPS NOW", False, 12)
+            self.setup.render(d, s, cfg, self.diagnostics)
         for i, t in enumerate(TABS):
             button(d, i*50, 99, 50, 23, t, self.tab == i, 9)
-        return image
+        return ImageOps.invert(image.convert("L")).convert("1") if cfg.get("invert") else image
 
 
 def calibration_image():

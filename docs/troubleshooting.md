@@ -31,6 +31,20 @@ CUPS or change the printer configuration.
   document/owner attributes can be normal under server privacy policies.
 - CUPS connectivity does not prove physical print success.
 
+### v0.3 development setup
+
+- If Save fails, inspect `journalctl -u cups-monitor.service` or the manual
+  program output. Ensure the INI and its parent directory are writable by the
+  account running the monitor; never run it as root just to save a setting.
+- If local socket mode fails, confirm `ls -l /run/cups/cups.sock` on the Pi
+  and compare `lpstat -H`. Restore TCP + TLS from Setup or edit the INI
+  after stopping the monitor.
+- Use Maintenance → Diagnostics to inspect local systemd status, latest query
+  error and local system resource information. When monitoring a remote CUPS
+  server, the local service status is not the remote scheduler status.
+- If preferences were changed externally, restart the monitor before saving
+  through the touchscreen.
+
 ## Printing works locally but not remotely, or vice versa
 
 Use an explicit server when testing a local/remote CUPS client:

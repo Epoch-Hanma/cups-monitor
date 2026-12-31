@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import main
 from hardware import Hat
 from sample_data import sample, SYSTEM
-from settings import load_config, ROOT
+from settings import ConfigStore, load_config, ROOT
 from PIL import Image
 
 
@@ -48,7 +48,7 @@ class ChangeRefreshTests(unittest.TestCase):
     def setUp(self):
         self.cfg = load_config(ROOT/"config.example.ini")
 
-    def simulate(self, steps):
+    def simulate(self, steps, store=None):
         stop = SimulatedStop(steps)
         hat = Mock()
         worker = Mock()
@@ -63,7 +63,7 @@ class ChangeRefreshTests(unittest.TestCase):
              patch("hardware.Hat", return_value=hat), \
              patch.object(main.time, "monotonic", side_effect=lambda: stop.current()[0]), \
              patch.object(main, "get_system", side_effect=lambda _cfg: deepcopy(SYSTEM)) as sys_sample:
-            main.run(self.cfg, SimpleNamespace(touch_test=False, once=False), stop)
+            main.run(self.cfg, SimpleNamespace(touch_test=False, once=False), stop, store)
         return sends, hat, worker, sys_sample
 
     def test_default_zero(self):
@@ -91,13 +91,45 @@ class ChangeRefreshTests(unittest.TestCase):
     def test_setup_query_never_forces_identical_frame(self):
         sends, _, worker, _ = self.simulate([
             step(100, 1), step(101, 1, tap=(225,110)),
-            step(102, 1, tap=(125,84)), step(103, 2),
-            step(104, 2, tap=(225,110)), step(105, 2, tap=(25,110)),
+            step(102, 1, tap=(60,84)), step(103, 1, tap=(125,55)),
+            step(104, 2), step(105, 2, tap=(225,110)),
+            step(106, 3), step(107, 3, tap=(25,110)),
         ])
-        self.assertEqual([s[0] for s in sends], [100,101,105])
+        self.assertEqual([s[0] for s in sends], [100,101,102,103,104,107])
         # One immediate request from CHECK CUPS NOW, one wake at shutdown.
         self.assertEqual(worker.trigger.call_count, 2)
         self.assertTrue(all(not s[2].get("force_full", False) for s in sends))
+
+    def test_explicit_full_refresh_only(self):
+        sends, _, _, _ = self.simulate([
+            step(100, 1), step(101, 1, tap=(225,110)),
+            step(102, 1, tap=(60,84)), step(103, 1, tap=(225,30)),
+            step(104, 1, tap=(125,55)), step(105, 2), step(86500, 3)
+        ])
+        self.assertEqual([x[0] for x in sends], [100,101,102,103,104])
+        self.assertEqual(sends[-1][2], {"force_full": True})
+        self.assertEqual(sends[-1][1], sends[-2][1])
+
+    def test_display_save_and_connection_save(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp)/"config.ini"
+            path.write_bytes((ROOT/"config.example.ini").read_bytes())
+            store = ConfigStore(path)
+            sends, _, worker, _ = self.simulate([
+                step(100,1), step(101,1,tap=(225,110)),
+                step(102,1,tap=(185,38)), # Display
+                step(103,1,tap=(225,55)), # min_auto 2
+                step(104,1,tap=(180,85)), # save
+                step(105,1,tap=(60,85)),  # back to Setup
+                step(106,1,tap=(60,38)),  # CUPS
+                step(107,1,tap=(225,55)), # local socket
+                step(108,1,tap=(180,85)), # save
+                step(109,2)
+            ],store)
+            self.assertEqual(load_config(path)["min_auto"],2)
+            self.assertEqual(load_config(path)["connection"],"local")
+            worker.reconfigure.assert_called_once()
+            self.assertEqual(len([i for i in sends if i[2].get("force_full")]),0)
 
     def test_system_page_ignores_clock_and_poll_timestamps(self):
         sends, _, _, sys_sample = self.simulate([

@@ -13,7 +13,7 @@ import threading
 import time
 from pathlib import Path
 
-from settings import ROOT, load_config
+from settings import ROOT, load_config, ConfigStore, defaults_for, TABS
 
 LOG = logging.getLogger("cups-monitor")
 
@@ -27,7 +27,7 @@ def query(cfg):
     # Isolate libcups calls so a down server cannot freeze the touchscreen.
     # This also guarantees a timeout on DNS/TCP/IPP operations.
     args = [sys.executable, str(ROOT / "cups_query.py"), cfg["host"],
-            str(cfg["port"]), cfg["printer"], "1" if cfg["show_job_details"] else "0"]
+            str(cfg["port"]), cfg["printer"], "1" if cfg["show_job_details"] else "0", cfg["connection"]]
     try:
         proc = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                               stdin=subprocess.DEVNULL, text=True, timeout=cfg["timeout"])
@@ -45,7 +45,8 @@ def query(cfg):
 
 class Poller:
     def __init__(self, cfg, stop):
-        self.cfg, self.stop = cfg, stop
+        self.cfg, self.stop = dict(cfg), stop
+        self.epoch = 0
         self.wake = threading.Event()
         self.lock = threading.Lock()
         self.snapshot = empty_snapshot()
@@ -62,12 +63,30 @@ class Poller:
     def trigger(self):
         self.wake.set()
 
+    def reconfigure(self, cfg):
+        with self.lock:
+            self.cfg = dict(cfg)
+            self.epoch += 1
+            self.snapshot = empty_snapshot()
+            self.generation += 1
+        self.trigger()
+
     def run(self):
         last_good = None
         last_problem = None
+        last_epoch = -1
         while not self.stop.is_set():
             began = time.monotonic()
-            result = query(self.cfg)
+            with self.lock:
+                self.wake.clear()
+                epoch, cfg = self.epoch, dict(self.cfg)
+            if epoch != last_epoch:
+                last_good, last_problem = None, None
+                last_epoch = epoch
+            result = query(cfg)
+            with self.lock:
+                if epoch != self.epoch:
+                    continue
             if result["connected"]:
                 last_good = result["timestamp"]
             result["last_good"] = last_good
@@ -81,17 +100,18 @@ class Poller:
                 LOG.info("Connected to CUPS")
             last_problem = problem
             with self.lock:
+                if epoch != self.epoch:
+                    continue
                 self.snapshot = result
                 self.generation += 1
-            delay = max(0.5, self.cfg["poll"] - (time.monotonic() - began))
+            delay = max(0.5, cfg["poll"] - (time.monotonic() - began))
             self.wake.wait(delay)
-            self.wake.clear()
 
 
 def get_system(cfg):
     stats = dict(host=socket.gethostname(), ip="?", temp="?", ram="?", uptime="?")
     try:
-        route = subprocess.check_output(["ip", "route", "get", cfg["host"]],
+        route = subprocess.check_output(["ip", "route", "get", "1.1.1.1" if cfg.get("connection") == "local" else cfg["host"]],
                                         stderr=subprocess.DEVNULL, text=True,
                                         timeout=1).split()
         if "src" in route:
@@ -140,8 +160,23 @@ def preview(cfg, dest):
         im = view.render(sample(scenario), SYSTEM, cfg)
         im.save(dest / (name + ".png"))
         cards.append((name, im))
+    for page in ("cups", "display", "maintenance", "diagnostics", "touch", "about"):
+        view.setup.open(page, cfg)
+        view.diagnostics = {"cups":"active", "monitor":"active", "query":"OK", "cpu_ram":"12% / 95 MiB",
+                            "disk":"4.2/8.0 GiB", "wifi_ip":"-55 dBm / 192.0.2.20",
+                            "driver":"TP_lib V4 / GT1151", "connection":"TCP + TLS"}
+        im = view.render(sample("idle"), SYSTEM, cfg)
+        name = "setup-"+page
+        im.save(dest/(name+".png"))
+        cards.append((name, im))
+    view.setup.open("cups", cfg)
+    view.setup.index = 1
+    view.setup.tap(120, 55, sample("idle"), cfg)
+    im = view.render(sample("idle"), SYSTEM, cfg)
+    im.save(dest/"setup-keyboard.png")
+    cards.append(("setup-keyboard", im))
     calibration_image().save(dest/"touch-test.png")
-    sheet = Image.new("RGB", (1060, 1150), "white")
+    sheet = Image.new("RGB", (1060, ((len(cards)+1)//2)*285+10), "white")
     d = ImageDraw.Draw(sheet)
     for i, (name, im) in enumerate(cards):
         x, y = 15+(i%2)*525, 10+(i//2)*285
@@ -153,7 +188,7 @@ def preview(cfg, dest):
     LOG.info("Sample previews saved to %s (not live data)", dest)
 
 
-def run(cfg, args, stop):
+def run(cfg, args, stop, store=None):
     from hardware import Hat
     from ui import View, calibration_image
     # Prevent concurrent access by the service and a manual invocation.
@@ -179,6 +214,7 @@ def run(cfg, args, stop):
                     stop.wait(cfg["touch_poll"])
                 return
             view = View()
+            view.tab = TABS.index(cfg.get("default_screen", "HOME"))
             worker = Poller(cfg, stop)
             worker.start()
             s = empty_snapshot()
@@ -188,6 +224,9 @@ def run(cfg, args, stop):
             sysinfo = {}
             previous_connected = None
             pending = False
+            last_error = None
+            previous_payload = None
+            restarting = False
             # --once waits for first result and renders one live frame.
             if args.once:
                 while not stop.is_set() and worker.read()[0] == 0:
@@ -203,15 +242,74 @@ def run(cfg, args, stop):
                 changed = new_gen != generation
                 generation = new_gen
                 nav = False
+                force_full = False
+                # Ignore timestamps, not just identical rendered pixels. This
+                # avoids needless Pillow work on an idle ARMv6 Pi.
+                payload = {k: v for k, v in s.items() if k not in ("timestamp", "last_good")}
+                visible_change = payload != previous_payload
+                previous_payload = payload
+                check_status_changed = False
+                problem = s.get("error") or s.get("queue_error")
+                if problem:
+                    last_error = problem
+                if view.setup.test_generation is not None and generation > view.setup.test_generation:
+                    view.setup.test_status = ("CUPS OK" if s["connected"] and not s["queue_error"] else "Check failed")
+                    view.setup.test_generation = None
+                    check_status_changed = True
                 event = hat.tap()
                 if event and last is not None:
                     _, _, (x,y) = event
-                    action = view.tap(x, y, s)
+                    action = view.tap(x, y, s, cfg)
                     if action == "navigate":
                         nav = True
                     elif action == "refresh":
                         # Query immediately, but never force an identical frame.
+                        view.setup.message = ""
+                        view.setup.test_generation = generation
+                        view.setup.test_status = "Checking..."
                         worker.trigger()
+                        nav = True
+                    elif action == "full":
+                        force_full = True
+                        nav = True
+                    elif action in ("save", "defaults"):
+                        nav = True
+                        try:
+                            if store is None:
+                                raise ValueError("No writable config")
+                            candidate = (defaults_for(cfg) if action == "defaults" else dict(view.setup.draft))
+                            old = dict(cfg)
+                            store.save(candidate)
+                            cfg.update(candidate)
+                            if any(old[k] != cfg[k] for k in ("host","port","connection","printer","show_job_details","poll","timeout")):
+                                worker.reconfigure(cfg)
+                                generation, s = worker.read()
+                                view.printer_name = None
+                                view.queue_page = 0
+                                last_error = None
+                                view.setup.test_generation = None
+                                view.setup.test_status = ""
+                                sysinfo = {}
+                            force_full = old["rotation"] != cfg["rotation"]
+                            if action == "save":
+                                view.setup.saved(cfg)
+                            else:
+                                view.setup.message = "Preferences reset"
+                        except (OSError, ValueError) as exc:
+                            LOG.warning("Cannot save configuration: %s", exc)
+                            view.setup.message = "SAVE FAILED"
+                    elif action == "diagnostics":
+                        from diagnostics import collect
+                        view.diagnostics = collect(cfg, s, get_system(cfg), last_error)
+                        nav = True
+                    elif action == "restart":
+                        from PIL import Image, ImageDraw
+                        from ui import label
+                        notice = Image.new("1", (250, 122), 255)
+                        label(ImageDraw.Draw(notice), 0, 50, "Restarting monitor...", 14, True, 250, "center")
+                        hat.show(notice)
+                        restarting = True
+                        return True
                 # System information is a snapshot: sample on opening/re-tapping
                 # SYSTEM or on a real CUPS connection transition, not a timer.
                 # Freeze Last OK with it so successful polls do not cause redraws.
@@ -226,12 +324,15 @@ def run(cfg, args, stop):
                 # CUPS polling and rendering are independent from panel refresh.
                 # Even a new snapshot or a tap only sends changed visible pixels.
                 # No clock, elapsed-time, or daily full-redraw trigger exists.
-                if last is None or nav or changed or system_changed or (pending and due):
+                if last is None or nav or visible_change or check_status_changed or system_changed or force_full or (pending and due):
                     image = view.render(s, sysinfo, cfg)
                     data = image.tobytes()
                     pending = data != last
-                    if pending and (last is None or nav or due or (generation == 1 and changed)):
-                        hat.show(image)
+                    if force_full or (pending and (last is None or nav or due or (generation == 1 and changed))):
+                        if force_full:
+                            hat.show(image, force_full=True)
+                        else:
+                            hat.show(image)
                         last = data
                         pending = False
                         last_rendered_at = time.monotonic()
@@ -242,6 +343,11 @@ def run(cfg, args, stop):
             if worker:
                 worker.trigger()
             hat.close()
+            if worker and locals().get("restarting"):
+                # Let the bounded read-only query finish before replacing the process.
+                worker.thread.join(122)
+                if worker.thread.is_alive():
+                    raise RuntimeError("Monitor restart blocked by unfinished CUPS query")
 
 
 def main():
@@ -276,7 +382,9 @@ def main():
             stop.set()
         signal.signal(signal.SIGTERM, request_stop)
         signal.signal(signal.SIGINT, request_stop)
-        run(cfg, args, stop)
+        store = ConfigStore(config)
+        if run(cfg, args, stop, store):
+            os.execv(sys.executable, [sys.executable, *sys.argv])
         return 0
     except Exception as exc:
         LOG.exception("Monitor stopped: %s", exc)
