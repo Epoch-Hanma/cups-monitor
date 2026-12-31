@@ -6,6 +6,8 @@ server from a compact, touch-enabled monochrome screen.
 
 **Version 0.2.0** · Python 3 · MIT
 
+[![ChatGPT-Assisted Development](https://img.shields.io/badge/Development-ChatGPT%20Assisted-10A37F)](https://chatgpt.com/)
+
 ![CUPS Monitor dashboard, showing an idle printer and an empty queue](previews/home-idle.png)
 
 ## Features
@@ -231,6 +233,20 @@ Stop the old monitor. If running as a systemd service, run its original
 to the new checkout (do not commit it), keeping `min_auto_refresh_seconds=0`
 for immediate change-only updates. Test manually before enabling startup
 again. Do not run both versions simultaneously.
+
+## AI-Assisted Development
+
+This project was developed collaboratively with OpenAI's ChatGPT.
+
+ChatGPT assisted with software architecture, Python development, touchscreen
+integration, documentation, automated testing, and repository preparation.
+
+Hardware testing, deployment, troubleshooting, requirements, and design
+decisions were performed in collaboration with the project maintainer,
+[Epoch-Hanma](https://github.com/Epoch-Hanma).
+
+The application was tested on a Raspberry Pi Zero W v1.1 running Raspbian
+Bullseye with a Waveshare 2.13-inch Touch e-Paper HAT V4.
 
 ## License and credits
 
