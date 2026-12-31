@@ -1,0 +1,3 @@
+# Pillow only: all existing tests mock CUPS/GPIO.
+# The Pi should use distribution python3-pil and the apt-based installer.
+Pillow>=8.1.2

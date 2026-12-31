@@ -1,0 +1,35 @@
+# Local deployments, including private CUPS endpoints
+/config.ini
+/config.local.ini
+.env
+.env.*
+!.env.example
+*.local.ini
+
+# Hardware lock, runtime logs and local captures
+.hardware.lock
+*.log
+*.pid
+local-previews/
+diagnostics/
+*.zip
+*.bundle
+
+# Python/python tooling
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+build/
+dist/
+*.egg-info/
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
+*~
+*.swp
