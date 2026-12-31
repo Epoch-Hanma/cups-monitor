@@ -4,11 +4,10 @@ A lightweight, read-only printer status dashboard for Raspberry Pi and the
 **Waveshare 2.13-inch Touch e-Paper HAT V4**. Monitor a local or remote CUPS
 server from a compact, touch-enabled monochrome screen.
 
-**Version 0.3.0-dev** · Python 3 · MIT
+**Version 0.3.0** · Python 3 · MIT
 
-> **Development branch:** v0.3.0 is not a stable release yet. The maintainer
-> reports on-device testing complete; detailed test results have not been
-> documented here. The original v0.2.0 remains available.
+> **Stable release:** [Download CUPS Monitor v0.3.0](https://github.com/Epoch-Hanma/cups-monitor/releases/download/v0.3.0/cups-monitor-v0.3.0.zip).
+> The maintainer reports on-device testing complete. See the [release notes](https://github.com/Epoch-Hanma/cups-monitor/releases/tag/v0.3.0).
 
 [![ChatGPT-Assisted Development](https://img.shields.io/badge/Development-ChatGPT%20Assisted-10A37F)](https://chatgpt.com/)
 
@@ -217,7 +216,7 @@ refreshes. To protect the panel in a busy installation, set
 `min_auto_refresh_seconds=180` to rate-limit changed automatic frames, while
 retaining change-only behavior. See the [vendor manual](https://www.waveshare.com/wiki/2.13inch_Touch_e-Paper_HAT_Manual).
 
-## Touchscreen setup (v0.3.0 development preview)
+## Touchscreen setup
 
 ![Setup menu](previews/setup.png)
 
@@ -283,12 +282,13 @@ the [changelog](CHANGELOG.md).
 
 ## Test v0.3.0 beside a working v0.2 installation
 
-Do not enable the development build as a startup service until hardware
-testing is complete. Stop the installed service first:
+To try the new version without replacing a working installation, stop the
+installed service first. Download the ZIP, unzip it in your home directory,
+and then run:
 
 ```bash
 sudo systemctl stop cups-monitor.service
-cd ~/cups-monitor-v0.3.0-dev
+cd ~/cups-monitor-v0.3.0
 # Copy your actual working v0.2 config (adjust path if needed).
 cp ~/cups-monitor-v0.2/config.ini config.ini
 chmod 600 config.ini
@@ -298,7 +298,7 @@ python3 main.py
 ```
 
 Exit with Ctrl+C and restore your working monitor with
-`sudo systemctl start cups-monitor.service`. The test build does not replace
+`sudo systemctl start cups-monitor.service`. This manual test does not replace
 the existing service or modify the original config.
 
 ## Upgrade from the standalone v0.2 ZIP
@@ -314,7 +314,7 @@ again. Do not run both versions simultaneously.
 | Version | Focus | Status |
 |---|---|---|
 | **v0.2.0** | Change-only e-paper monitoring | Stable baseline |
-| **v0.3.0** | Interactive setup and maintenance | Development branch |
+| **v0.3.0** | Interactive setup and maintenance | Stable |
 | **v0.4.0** | Enhanced diagnostics and print history | Planned |
 | **v0.5.0** | Optional CUPS administration | Planned |
 | **v1.0.0** | Hardware-tested stable release | Planned |

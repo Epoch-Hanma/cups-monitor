@@ -7,8 +7,8 @@ monitor remains lightweight enough for the original Pi Zero W.
 
 | Version | Status | Focus |
 |---|---|---|
-| v0.2.0 | Stable baseline | Read-only monitoring with change-only e-paper refresh |
-| v0.3.0 | Development branch | Interactive setup, persistent settings and maintenance |
+| v0.2.0 | Previous baseline | Read-only monitoring with change-only e-paper refresh |
+| v0.3.0 | Stable release | Interactive setup, persistent settings and maintenance |
 | v0.4.0 | Planned | Enhanced diagnostics, system information and print history |
 | v0.5.0 | Planned | Optional CUPS administration |
 | v1.0.0 | Planned | Stable, documented, hardware-tested public release |
@@ -30,7 +30,8 @@ monitor remains lightweight enough for the original Pi Zero W.
 - [x] On-demand CUPS and display checks, touch test, local diagnostics, restart and reset.
 - [x] Offline regression tests and native-resolution previews.
 - [x] Maintainer reports on-device testing complete.
-- [ ] Review hardware test results and prepare the stable v0.3.0 release.
+- [x] Prepare the stable v0.3.0 release with a versioned installation ZIP.
+- [ ] Record detailed hardware test results as they become available.
 
 ## v0.4.0 — monitoring depth
 
