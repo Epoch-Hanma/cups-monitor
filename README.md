@@ -6,9 +6,9 @@ server from a compact, touch-enabled monochrome screen.
 
 **Version 0.3.0-dev** · Python 3 · MIT
 
-> **Development preview:** v0.3.0 is not a stable release yet. The new touchscreen
-> settings, local socket mode and maintenance functions need validation on the
-> actual Raspberry Pi and V4 HAT. The original v0.2.0 remains available.
+> **Development branch:** v0.3.0 is not a stable release yet. The maintainer
+> reports on-device testing complete; detailed test results have not been
+> documented here. The original v0.2.0 remains available.
 
 [![ChatGPT-Assisted Development](https://img.shields.io/badge/Development-ChatGPT%20Assisted-10A37F)](https://chatgpt.com/)
 
@@ -51,8 +51,9 @@ synthetic data, then enlarged in the overview for legibility.*
 | CUPS | CUPS 2.3, PyCUPS 2.0.1 |
 
 The v0.2 dashboard, touch navigation and systemd startup were verified on
-this original Pi Zero W hardware. The v0.3.0 additions have been tested offline only. Other Raspberry Pi models and operating
-systems have not been physically validated. The monitor is printer-agnostic:
+this original Pi Zero W hardware. The v0.3.0 additions passed offline tests,
+and the maintainer reports on-device testing complete. Other Raspberry Pi
+models and operating systems have not been physically validated. The monitor is printer-agnostic:
 it uses CUPS queues, not model-specific USB drivers. End-to-end monitoring
 depends on the status and job information returned by the CUPS backend.
 
@@ -307,6 +308,18 @@ Stop the old monitor. If running as a systemd service, run its original
 to the new checkout (do not commit it), keeping `min_auto_refresh_seconds=0`
 for immediate change-only updates. Test manually before enabling startup
 again. Do not run both versions simultaneously.
+
+## Development roadmap
+
+| Version | Focus | Status |
+|---|---|---|
+| **v0.2.0** | Change-only e-paper monitoring | Stable baseline |
+| **v0.3.0** | Interactive setup and maintenance | Development branch |
+| **v0.4.0** | Enhanced diagnostics and print history | Planned |
+| **v0.5.0** | Optional CUPS administration | Planned |
+| **v1.0.0** | Hardware-tested stable release | Planned |
+
+See [ROADMAP.md](ROADMAP.md) for milestones and design principles.
 
 ## AI-Assisted Development
 

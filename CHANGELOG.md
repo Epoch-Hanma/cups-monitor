@@ -8,7 +8,7 @@
 - Display inversion, startup screen, optional changed-frame rate limit and manual full refresh.
 - On-demand connectivity feedback, local service/resource diagnostics, touch targets, monitor restart and preference reset.
 - Reject stale results after reconfiguration; skip unnecessary unchanged candidate frame rendering.
-- Offline tests and updated preview screenshots. Physical validation of v0.3.0 features is pending.
+- Offline tests and updated preview screenshots. Maintainer reports on-device testing complete; detailed results are not recorded here.
 
 ## [0.2.0] — public repository edition
 
